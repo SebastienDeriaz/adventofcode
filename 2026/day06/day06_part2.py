@@ -11,19 +11,19 @@ def main():
 
     g = nx.Graph()
 
-    # fixed_nodes : dict[int, tuple[int, int]] = {}
-    # if file == "example.txt":
-    #     fixed_nodes = {
-    #         1 : (11,20),
-    #         2 : (10,22),
-    #         3 : (12,20)
-    #     }
-    # elif file == "input.txt":
-    #     fixed_nodes = {
-    #         1 : (47,30),
-    #         2 : (29,59),
-    #         3 : (56,35)
-    #     }
+    fixed_nodes : dict[int, tuple[int, int]] = {}
+    if file == "example.txt":
+        fixed_nodes = {
+            1 : (11,20),
+            2 : (10,22),
+            3 : (12,20)
+        }
+    elif file == "input.txt":
+        fixed_nodes = {
+            1 : (47,30),
+            2 : (29,59),
+            3 : (56,35)
+        }
 
     for line in data.split('\n'):
         node, neighbors = line.split('-')
@@ -40,13 +40,6 @@ def main():
 
         for n in neighbors:
             g.add_edge(node, n)
-
-    # fixed_nodes = [node for node, data in g.nodes(data=True) if data["placed"] == True] 
-    # free_nodes = [node for node, data in g.nodes(data=True) if data["placed"] == False]
-    
-    # for n1, n2 in combinations(fixed_nodes, 2):
-    #     print(nx.dijkstra_path(g, n1, n2))
-
     
     # Define the origin
     corners = [node for node in g.nodes if len(list(g.neighbors(node))) == 2]
@@ -59,49 +52,81 @@ def main():
     corners_paths.sort(key=lambda node : len(node[1]))
 
     W = len(corners_paths[1][1])-1
-    H = len(corners_paths[2][1])-1
-    # (W,0)
-    g.nodes[corners_paths[1][0]]["pos"] = (W,0)
-    #for i, node in enumerate(corners_paths[1][1][1:]):
-    #     g.nodes[node]["pos"] = (i+1, 0)
-    # # (0,H)
-    g.nodes[corners_paths[2][0]]["pos"] = (0,H)
-    # for i, node in enumerate(corners_paths[2][1][1:]):
-    #     g.nodes[node]["pos"] = (0,i+1)
-    # (W,H)
-    g.nodes[corners_paths[3][0]]["pos"] = (W, H)
 
-    corner_pairs = [
-        (origin, corners_paths[1][0]),
-        (corners_paths[1][0], corners_paths[3][0]),
-        (corners_paths[3][0], corners_paths[2][0]),
-        (corners_paths[2][0], origin)
-    ]
+    start = origin
+    end = corners_paths[1][0]
 
-    for c1, c2 in corner_pairs:
-        start = g.nodes[c1]["pos"]
-        end = g.nodes[c2]["pos"]
-        v = np.array((end[0] - start[0], end[1] - start[1]))
+    h = 0
+    while True:
+        start_pos = (0, h)
+        end_pos = (W, h)
+
+        g.nodes[start]["pos"] = start_pos
+        g.nodes[end]["pos"] = end_pos
+
+        v = np.array((end_pos[0] - start_pos[0], end_pos[1] - start_pos[1]))
         vu = np.sign(v)
-        path = nx.dijkstra_path(g, c1, c2)
+        path = nx.dijkstra_path(g, start, end)
 
         for i, node in enumerate(path[1:-1]):
-            p = start + i * vu
-            g.nodes[node]["pos"] = (int(p[0]), int(p[1]))
-
-    # Loop over all cells to define their positions
+            p = start_pos + i * vu
+            g.nodes[node]["pos"] = (i+1, h)
 
 
-    # Set values inbetween
-    for node, data in g.nodes(data=True):
-        print(f'{node} : {data}')
+        try:
+            start = [n for n in g.neighbors(start) if g.nodes[n]["pos"][0] is None][0]
+            end = [n for n in g.neighbors(end) if g.nodes[n]["pos"][0] is None][0]
+        except IndexError:
+            break
+        
+        h += 1
+
+    fn1 = list(fixed_nodes)[0]
+    fn2 = list(fixed_nodes)[1]
+    fn3 = list(fixed_nodes)[2]
+
+    x1 = g.nodes[fn1]["pos"][0]
+    y1 = g.nodes[fn1]["pos"][1]
+    x2 = g.nodes[fn2]["pos"][0]
+    y2 = g.nodes[fn2]["pos"][1]
+    x3 = g.nodes[fn3]["pos"][0]
+    y3 = g.nodes[fn3]["pos"][1]
+
+    x1p = fixed_nodes[fn1][0]
+    y1p = fixed_nodes[fn1][1]
+    x2p = fixed_nodes[fn2][0]
+    y2p = fixed_nodes[fn2][1]
+    x3p = fixed_nodes[fn3][0]
+    y3p = fixed_nodes[fn3][1]
+
+    X = np.block([
+        [x1, x2, x3],
+        [y1, y2, y3],
+        [1, 1, 1]
+    ])
+
+    Xp = np.block([
+        [x1p, x2p, x3p],
+        [y1p, y2p, y3p]
+    ])
+
+    Mo = Xp @ np.linalg.inv(X)
+
+    M = Mo[:, :2]
+    o = Mo[:, 2]
+
+    for n in g.nodes:
+        g.nodes[n]["pos"] = M @ np.array(g.nodes[n]["pos"]) + o
+
+    # # Set values inbetween
+    # for node, data in g.nodes(data=True):
+    #     print(f'{node} : {data}')
     
     # Fix corners
-    nx.draw(g, with_labels=True)
-    plt.show()
+    # nx.draw(g, pos={node : data["pos"] for node, data in g.nodes(data=True)}, with_labels=True)
+    # plt.show()
 
-
-
+    print(g.nodes[2026]["pos"])
 
 if __name__ == '__main__':
     main()
